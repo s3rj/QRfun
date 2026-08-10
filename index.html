@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#080010" />
+  <title>Cyber QR Experiments</title>
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES — edit these to retheme the whole site
+       ============================================================ */
+    :root {
+      --bg:          #080010;
+      --surface:     #0d001a;
+      --surface2:    #130028;
+      --neon-pink:   #ff0099;
+      --neon-cyan:   #00f5ff;
+      --neon-green:  #39ff14;
+      --neon-purple: #bf00ff;
+      --neon-orange: #ff6d00;
+      --neon-yellow: #ffe600;
+      --text:        #d0c8ff;
+      --text-dim:    #7a6e99;
+      --danger:      #ff003c;
+      --font:        'Courier New', Courier, monospace;
+      --glow-pink:   0 0 8px var(--neon-pink),  0 0 20px var(--neon-pink),  0 0 40px var(--neon-pink);
+      --glow-cyan:   0 0 8px var(--neon-cyan),  0 0 20px var(--neon-cyan),  0 0 40px var(--neon-cyan);
+      --glow-green:  0 0 8px var(--neon-green), 0 0 20px var(--neon-green), 0 0 40px var(--neon-green);
+      --glow-purple: 0 0 8px var(--neon-purple),0 0 20px var(--neon-purple),0 0 40px var(--neon-purple);
+    }
+
+    /* ============================================================
+       RESET + BASE
+       ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100dvh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ============================================================
+       SCANLINE OVERLAY — sits on top of everything, pointer-events off
+       ============================================================ */
+    #scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 0, 0, 0.18) 2px,
+        rgba(0, 0, 0, 0.18) 4px
+      );
+      animation: scanroll 8s linear infinite;
+    }
+    @keyframes scanroll {
+      from { background-position: 0 0; }
+      to   { background-position: 0 200px; }
+    }
+
+    /* ============================================================
+       DIGITAL RAIN CANVAS — subtle background
+       ============================================================ */
+    #matrix-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    /* ============================================================
+       SCREEN SYSTEM — one <section> per experience, hidden by default
+       ============================================================ */
+    .screen {
+      display: none;
+      position: relative;
+      z-index: 1;
+      min-height: 100dvh;
+      padding: 24px 18px 48px;
+      max-width: 640px;
+      margin: 0 auto;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .screen.active { display: flex; animation: screenIn 0.35s ease-out; }
+
+    @keyframes screenIn {
+      0%   { opacity: 0; transform: translateY(12px) skewX(-1deg); filter: brightness(3) blur(2px); }
+      40%  { opacity: 1; filter: brightness(1.4); }
+      100% { opacity: 1; transform: translateY(0) skewX(0); filter: brightness(1); }
+    }
+
+    /* ============================================================
+       GLITCH TEXT EFFECT
+       ============================================================ */
+    .glitch {
+      position: relative;
+      display: inline-block;
+    }
+    .glitch::before,
+    .glitch::after {
+      content: attr(data-text);
+      position: absolute;
+      inset: 0;
+      opacity: 0.8;
+    }
+    .glitch::before {
+      color: var(--neon-cyan);
+      animation: glitch-a 3.5s infinite steps(1);
+      clip-path: polygon(0 20%, 100% 20%, 100% 40%, 0 40%);
+    }
+    .glitch::after {
+      color: var(--neon-pink);
+      animation: glitch-b 3.5s infinite steps(1);
+      clip-path: polygon(0 60%, 100% 60%, 100% 80%, 0 80%);
+    }
+    @keyframes glitch-a {
+      0%,90%,100% { transform: translate(0); opacity: 0; }
+      91%  { transform: translate(-3px, 1px); opacity: 0.8; }
+      93%  { transform: translate(3px, -1px); opacity: 0.8; }
+      95%  { transform: translate(-2px, 2px); opacity: 0.8; }
+      97%  { transform: translate(0); opacity: 0; }
+    }
+    @keyframes glitch-b {
+      0%,85%,100% { transform: translate(0); opacity: 0; }
+      86%  { transform: translate(3px, -2px); opacity: 0.8; }
+      88%  { transform: translate(-3px, 1px); opacity: 0.8; }
+      90%  { transform: translate(2px, -1px); opacity: 0.8; }
+      92%  { transform: translate(0); opacity: 0; }
+    }
+
+    /* ============================================================
+       TYPOGRAPHY HELPERS
+       ============================================================ */
+    .title-xl {
+      font-size: clamp(1.6rem, 6vw, 2.4rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      line-height: 1.15;
+      text-align: center;
+      margin-bottom: 6px;
+    }
+    .title-lg {
+      font-size: clamp(1.2rem, 4.5vw, 1.8rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 0.8rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .body-text {
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: var(--text);
+    }
+    .small-label {
+      font-size: 0.68rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    /* Color utility classes */
+    .pink   { color: var(--neon-pink);   text-shadow: var(--glow-pink); }
+    .cyan   { color: var(--neon-cyan);   text-shadow: var(--glow-cyan); }
+    .green  { color: var(--neon-green);  text-shadow: var(--glow-green); }
+    .purple { color: var(--neon-purple); text-shadow: var(--glow-purple); }
+    .orange { color: var(--neon-orange); }
+    .danger { color: var(--danger); }
+
+    /* ============================================================
+       NEON BORDERED CARD / TERMINAL BOX
+       ============================================================ */
+    .card {
+      background: var(--surface);
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      padding: 18px 20px;
+      width: 100%;
+      margin-bottom: 20px;
+      position: relative;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: 4px;
+      box-shadow: inset 0 0 12px rgba(0,0,0,0.6);
+    }
+    .card-pink   { border-color: var(--neon-pink);   box-shadow: var(--glow-pink); }
+    .card-cyan   { border-color: var(--neon-cyan);   box-shadow: var(--glow-cyan); }
+    .card-green  { border-color: var(--neon-green);  box-shadow: var(--glow-green); }
+    .card-purple { border-color: var(--neon-purple); box-shadow: var(--glow-purple); }
+
+    /* card corner brackets */
+    .card-brackets::after, .card-brackets::before {
+      display: none; /* enabled per use */
+    }
+
+    /* ============================================================
+       NEON BUTTONS
+       ============================================================ */
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 16px 20px;
+      font-family: var(--font);
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      text-align: center;
+      cursor: pointer;
+      border: 2px solid;
+      border-radius: 3px;
+      background: transparent;
+      transition: background 0.15s, color 0.15s, transform 0.1s;
+      position: relative;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    /* Shimmer sweep on hover */
+    .btn::after {
+      content: '';
+      position: absolute;
+      top: 0; left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+      transition: left 0.4s;
+    }
+    .btn:hover::after { left: 140%; }
+
+    .btn-pink {
+      border-color: var(--neon-pink);
+      color: var(--neon-pink);
+      box-shadow: var(--glow-pink);
+      animation: btnFlicker 5s infinite;
+    }
+    .btn-pink:hover  { background: rgba(255,0,153,0.15); }
+
+    .btn-cyan {
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      box-shadow: var(--glow-cyan);
+    }
+    .btn-cyan:hover  { background: rgba(0,245,255,0.12); }
+
+    .btn-green {
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+      box-shadow: var(--glow-green);
+      animation: btnPulse 2.2s ease-in-out infinite;
+    }
+    .btn-green:hover { background: rgba(57,255,20,0.12); }
+
+    .btn-purple {
+      border-color: var(--neon-purple);
+      color: var(--neon-purple);
+      box-shadow: var(--glow-purple);
+    }
+    .btn-purple:hover { background: rgba(191,0,255,0.12); }
+
+    .btn-orange {
+      border-color: var(--neon-orange);
+      color: var(--neon-orange);
+      box-shadow: 0 0 8px var(--neon-orange), 0 0 20px var(--neon-orange);
+    }
+    .btn-orange:hover { background: rgba(255,109,0,0.12); }
+
+    .btn-danger {
+      border-color: var(--danger);
+      color: var(--danger);
+      box-shadow: 0 0 8px var(--danger), 0 0 20px var(--danger);
+      animation: dangerPulse 1.4s ease-in-out infinite;
+    }
+    .btn-danger:hover { background: rgba(255,0,60,0.15); }
+
+    @keyframes btnFlicker {
+      0%,95%,100% { opacity: 1; }
+      96% { opacity: 0.6; }
+      97% { opacity: 1; }
+      98% { opacity: 0.4; }
+      99% { opacity: 1; }
+    }
+    @keyframes btnPulse {
+      0%,100% { box-shadow: var(--glow-green); }
+      50%      { box-shadow: 0 0 16px var(--neon-green), 0 0 50px var(--neon-green), 0 0 90px var(--neon-green); }
+    }
+    @keyframes dangerPulse {
+      0%,100% { box-shadow: 0 0 8px var(--danger), 0 0 20px var(--danger); }
+      50%     { box-shadow: 0 0 16px var(--danger), 0 0 40px var(--danger), 0 0 80px var(--danger); }
+    }
+
+    /* Stack of buttons */
+    .btn-stack { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+
+    /* ============================================================
+       PROGRESS BARS
+       ============================================================ */
+    .progress-row { margin-bottom: 18px; }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .progress-track {
+      height: 12px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 2px;
+      overflow: hidden;
+      position: relative;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 2px;
+      transition: width 0.05s linear;
+      position: relative;
+    }
+    /* Scanline shimmer inside bar */
+    .progress-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 6px,
+        rgba(255,255,255,0.10) 6px,
+        rgba(255,255,255,0.10) 8px
+      );
+    }
+    .bar-pink   { background: var(--neon-pink);   box-shadow: 0 0 10px var(--neon-pink); }
+    .bar-cyan   { background: var(--neon-cyan);   box-shadow: 0 0 10px var(--neon-cyan); }
+    .bar-green  { background: var(--neon-green);  box-shadow: 0 0 10px var(--neon-green); }
+    .bar-purple { background: var(--neon-purple); box-shadow: 0 0 10px var(--neon-purple); }
+
+    /* ============================================================
+       CHECKBOX CUSTOM STYLE
+       ============================================================ */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .check-item input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      min-width: 22px;
+      border: 2px solid var(--neon-cyan);
+      background: transparent;
+      cursor: pointer;
+      margin-top: 1px;
+      position: relative;
+      transition: background 0.15s;
+    }
+    .check-item input[type="checkbox"]:checked {
+      background: var(--neon-cyan);
+      box-shadow: var(--glow-cyan);
+    }
+    .check-item input[type="checkbox"]:checked::after {
+      content: '✓';
+      position: absolute;
+      top: -3px; left: 2px;
+      color: var(--bg);
+      font-size: 14px;
+      font-weight: 900;
+    }
+    .check-label { font-size: 0.9rem; line-height: 1.5; padding-top: 1px; }
+
+    /* ============================================================
+       QUIZ OPTION BUTTONS
+       ============================================================ */
+    .quiz-option {
+      display: block;
+      width: 100%;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      font-family: var(--font);
+      font-size: 0.88rem;
+      text-align: left;
+      cursor: pointer;
+      background: var(--surface2);
+      border: 1px solid rgba(191,0,255,0.4);
+      color: var(--text);
+      border-radius: 3px;
+      transition: all 0.15s;
+      letter-spacing: 0.04em;
+      line-height: 1.4;
+    }
+    .quiz-option:hover, .quiz-option:focus {
+      border-color: var(--neon-purple);
+      box-shadow: var(--glow-purple);
+      color: var(--neon-purple);
+      background: rgba(191,0,255,0.08);
+      outline: none;
+    }
+    .quiz-option span.key {
+      color: var(--neon-purple);
+      font-weight: 700;
+      margin-right: 8px;
+    }
+
+    /* ============================================================
+       RESULT CARD (Alignment Test)
+       ============================================================ */
+    .result-card {
+      width: 100%;
+      border: 2px solid var(--neon-pink);
+      border-radius: 6px;
+      padding: 28px 22px;
+      text-align: center;
+      background: var(--surface);
+      position: relative;
+      animation: resultGlow 2.5s ease-in-out infinite;
+      margin-bottom: 24px;
+    }
+    @keyframes resultGlow {
+      0%,100% { box-shadow: var(--glow-pink); }
+      50%     { box-shadow: 0 0 25px var(--neon-pink), 0 0 70px var(--neon-pink), 0 0 120px var(--neon-pink); }
+    }
+    .result-card .result-type {
+      font-size: clamp(1.4rem, 6vw, 2rem);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--neon-pink);
+      text-shadow: var(--glow-pink);
+      margin-bottom: 12px;
+    }
+
+    /* ============================================================
+       QUEST BOX
+       ============================================================ */
+    .quest-box {
+      width: 100%;
+      min-height: 100px;
+      background: var(--surface);
+      border: 2px solid var(--neon-green);
+      border-radius: 4px;
+      padding: 22px 20px;
+      text-align: center;
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: var(--neon-green);
+      text-shadow: var(--glow-green);
+      letter-spacing: 0.05em;
+      margin-bottom: 22px;
+      box-shadow: var(--glow-green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: questAppear 0.4s ease-out;
+    }
+    @keyframes questAppear {
+      0%   { opacity:0; transform: scale(0.94) translateY(8px); filter: blur(3px); }
+      100% { opacity:1; transform: scale(1)    translateY(0);   filter: blur(0); }
+    }
+
+    /* ============================================================
+       RABBIT HOLE SCREENS (sub-screens inside the main screen)
+       ============================================================ */
+    .rh-screen { display: none; width: 100%; flex-direction: column; align-items: center; }
+    .rh-screen.rh-active { display: flex; animation: screenIn 0.4s ease-out; }
+
+    /* ============================================================
+       PYRAMID DIAGRAM
+       ============================================================ */
+    .pyramid {
+      width: 100%;
+      max-width: 420px;
+      margin: 20px auto;
+    }
+    .pyramid-tier {
+      text-align: center;
+      padding: 10px 8px;
+      margin: 0 auto 3px;
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border: 1px solid;
+      animation: tierFlicker 4s infinite;
+    }
+    @keyframes tierFlicker {
+      0%,90%,100% { opacity:1; }
+      93% { opacity:0.5; }
+      96% { opacity:0.9; }
+    }
+
+    /* ============================================================
+       RARE SCREEN — extra special
+       ============================================================ */
+    #screen-rare .rare-flash {
+      animation: rareFlash 0.6s ease-out;
+    }
+    @keyframes rareFlash {
+      0%  { background: white; }
+      100%{ background: transparent; }
+    }
+
+    /* ============================================================
+       VIBE METER (loading bar variant)
+       ============================================================ */
+    .vibe-meter-wrap {
+      width: 100%;
+      margin: 20px 0;
+    }
+    .vibe-meter-label {
+      text-align: center;
+      font-size: 0.8rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--neon-cyan);
+      margin-bottom: 6px;
+    }
+    .vibe-track {
+      height: 18px;
+      background: rgba(0,245,255,0.06);
+      border: 1px solid var(--neon-cyan);
+      border-radius: 2px;
+      overflow: hidden;
+      box-shadow: var(--glow-cyan);
+    }
+    .vibe-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
+      box-shadow: 0 0 14px var(--neon-cyan);
+      transition: width 0.12s linear;
+    }
+
+    /* ============================================================
+       MISC LAYOUT HELPERS
+       ============================================================ */
+    .spacer { height: 20px; }
+    .spacer-sm { height: 10px; }
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+      margin: 20px 0;
+      opacity: 0.5;
+    }
+    .center { text-align: center; }
+    .terminal-prefix {
+      color: var(--neon-green);
+      text-shadow: var(--glow-green);
+    }
+    .blink {
+      animation: blink 1.1s step-end infinite;
+    }
+    @keyframes blink {
+      0%,100% { opacity:1; }
+      50%     { opacity:0; }
+    }
+    .flicker {
+      animation: flicker 6s infinite;
+    }
+    @keyframes flicker {
+      0%,97%,100% { opacity:1; }
+      98%  { opacity:0.3; }
+      99%  { opacity:0.9; }
+    }
+
+    /* ============================================================
+       BACK BUTTON — fixed bottom left
+       ============================================================ */
+    #back-btn {
+      position: fixed;
+      bottom: 18px;
+      left: 16px;
+      z-index: 100;
+      background: var(--surface);
+      border: 1px solid var(--neon-pink);
+      color: var(--neon-pink);
+      font-family: var(--font);
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 8px 14px;
+      cursor: pointer;
+      border-radius: 2px;
+      box-shadow: var(--glow-pink);
+      display: none;
+      transition: background 0.15s;
+    }
+    #back-btn:hover { background: rgba(255,0,153,0.15); }
+    #back-btn.visible { display: block; }
+
+    /* ============================================================
+       LANDING PAGE SPECIFIC
+       ============================================================ */
+    #screen-landing .logo-area {
+      margin: 32px 0 24px;
+      width: 100%;
+      text-align: center;
+    }
+    #screen-landing .logo-area .badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--neon-green);
+      text-shadow: var(--glow-green);
+      border: 1px solid var(--neon-green);
+      padding: 4px 12px;
+      margin-bottom: 16px;
+      animation: btnFlicker 3s infinite;
+    }
+    #screen-landing .exp-list {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 8px;
+    }
+    #screen-landing .exp-btn {
+      position: relative;
+      text-align: left;
+      padding: 16px 18px 16px 54px;
+    }
+    #screen-landing .exp-btn .exp-num {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 1.1rem;
+      font-weight: 700;
+      opacity: 0.5;
+    }
+    #screen-landing .exp-btn .exp-title {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    #screen-landing .exp-btn .exp-desc {
+      display: block;
+      font-size: 0.72rem;
+      opacity: 0.7;
+      text-transform: none;
+      letter-spacing: 0.06em;
+      margin-top: 3px;
+      font-weight: 400;
+    }
+
+    /* ============================================================
+       GOV WARNING TERMINAL
+       ============================================================ */
+    #screen-gov .terminal-box {
+      width: 100%;
+      border: 1px solid var(--danger);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 20px;
+      box-shadow: 0 0 14px rgba(255,0,60,0.5), 0 0 30px rgba(255,0,60,0.2);
+    }
+    #screen-gov .terminal-header {
+      background: var(--danger);
+      color: #fff;
+      padding: 6px 14px;
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    #screen-gov .terminal-body {
+      background: var(--surface);
+      padding: 18px 18px 22px;
+    }
+
+    /* ============================================================
+       ALIGNMENT QUIZ QUESTION COUNTER
+       ============================================================ */
+    .q-counter {
+      font-size: 0.72rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--neon-purple);
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    /* ============================================================
+       RARE PAGE SHIMMER BORDER
+       ============================================================ */
+    @keyframes borderSpin {
+      0%   { border-color: var(--neon-yellow); }
+      25%  { border-color: var(--neon-pink); }
+      50%  { border-color: var(--neon-cyan); }
+      75%  { border-color: var(--neon-green); }
+      100% { border-color: var(--neon-yellow); }
+    }
+    .rainbow-border {
+      border: 2px solid var(--neon-yellow);
+      animation: borderSpin 1.5s linear infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Scanlines always on top -->
+  <div id="scanlines" aria-hidden="true"></div>
+
+  <!-- Background matrix rain -->
+  <canvas id="matrix-canvas" aria-hidden="true"></canvas>
+
+  <!-- ============================================================
+       BACK BUTTON (shown when not on landing)
+       ============================================================ -->
+  <button id="back-btn" onclick="showScreen('landing')" aria-label="Back to home">
+    ← Back
+  </button>
+
+  <!-- ================================================================
+       SCREEN 0: LANDING PAGE
+       ================================================================ -->
+  <section class="screen active" id="screen-landing" aria-label="Main menu">
+    <div class="logo-area">
+      <div class="badge">QR Experiment v2.0 — M3F EDITION</div>
+      <h1 class="title-xl glitch cyan" data-text="CYBER PARTY">CYBER FESTIVAL</h1>
+      <h2 class="title-lg pink flicker">QR EXPERIMENTS</h2>
+      <p class="subtitle">ENTER THE CYBERVERSE &amp; CHOOSE YOUR PATH<span class="blink">_</span></p>
+    </div>
+
+    <div class="divider"></div>
+
+    <nav class="exp-list" aria-label="Experience list">
+      <!-- Each button calls showScreen(id) -->
+      <button class="btn btn-pink exp-btn" onclick="startScanner()">
+        <span class="exp-num">01</span>
+        <span class="exp-title">Suspicious QR Scanner</span>
+        <span class="exp-desc">We're scanning you. Don't panic.</span>
+      </button>
+
+      <button class="btn btn-cyan exp-btn" onclick="showScreen('gov')">
+        <span class="exp-num">02</span>
+        <span class="exp-title">Party Agency Warning</span>
+        <span class="exp-desc">Compliance is mandatory. Bass too.</span>
+      </button>
+
+      <button class="btn btn-purple exp-btn" onclick="startQuiz()">
+        <span class="exp-num">03</span>
+        <span class="exp-title">Alignment Test</span>
+        <span class="exp-desc">Discover your true archetype.</span>
+      </button>
+
+      <button class="btn btn-green exp-btn" onclick="showScreen('quest')">
+        <span class="exp-num">04</span>
+        <span class="exp-title">Side Quest Generator</span>
+        <span class="exp-desc">The party's destiny awaits you.</span>
+      </button>
+
+      <button class="btn btn-orange exp-btn" onclick="startRabbitHole()">
+        <span class="exp-num">05</span>
+        <span class="exp-title">Chaotic Rabbit Hole</span>
+        <span class="exp-desc">Warning: limited return tickets.</span>
+      </button>
+    </nav>
+
+    <div class="spacer"></div>
+    <p class="small-label" style="text-align:center; margin-top:auto;">
+      <span class="terminal-prefix">&gt;</span> SIGNAL STRENGTH: <span class="green">MAXIMUM</span>
+    </p>
+  </section>
+
+  <!-- ================================================================
+       SCREEN 1: SUSPICIOUS QR SCANNER
+       ================================================================ -->
+  <section class="screen" id="screen-scanner" aria-label="QR Scanner">
+    <div class="spacer"></div>
+    <div class="small-label" style="text-align:center; margin-bottom:8px;">
+      <span class="terminal-prefix">&gt;</span> INITIATING DEEP SCAN...
+    </div>
+    <h1 class="title-lg pink glitch" data-text="QR ANALYSIS">QR ANALYSIS</h1>
+    <p class="subtitle">UNIT: <span id="scan-unit">PARTY-GOER-7734</span></p>
+
+    <div id="scan-progress-area" class="card card-pink" style="width:100%;">
+      <!-- Progress bars injected by JS -->
+    </div>
+
+    <div id="scan-terminal" class="card card-cyan" style="width:100%; font-size:0.78rem; min-height:80px; color: var(--neon-cyan);">
+      <!-- Terminal log injected by JS -->
+    </div>
+
+    <div id="scan-result" style="display:none; width:100%; text-align:center;">
+      <div class="divider"></div>
+      <p class="small-label" style="margin-bottom:8px;">SCAN COMPLETE — VERDICT:</p>
+      <p class="title-lg pink" style="margin-bottom:4px;" id="scan-verdict">SUSPICIOUSLY FUN</p>
+      <p class="body-text" id="scan-verdict-sub" style="text-align:center; color:var(--text-dim); margin-bottom:24px;"></p>
+      <button class="btn btn-green" id="scan-continue-btn" onclick="showScreen('landing')">
+        ▶ BACK TO NEXUS
+      </button>
+    </div>
+  </section>
+
+  <!-- ================================================================
+       SCREEN 2: FAKE GOVERNMENT WARNING
+       ================================================================ -->
+  <section class="screen" id="screen-gov" aria-label="Government Warning">
+    <div class="spacer"></div>
+    <div class="terminal-box">
+    <div class="terminal-header">
+      ⚠ ALERT — UNITED VIBES AUTHORITY — ⚠
+    </div>
+    <div class="terminal-body">
+      <p class="body-text" style="margin-bottom:14px; color:var(--danger);">
+        <strong>EMERGENCY DIRECTIVE: 7734-ALPHA</strong>
+      </p>
+      <p class="body-text" style="margin-bottom:14px;">
+        Citizen, you have entered a <strong>Designated Controlled Enjoyment Zone</strong>.
+        Your biometrics have been detected. Bass levels are
+        <span class="danger">CRITICAL</span>.
+      </p>
+      <p class="body-text" style="margin-bottom:18px;">
+        Before entry is permitted, you must acknowledge the following obligations
+        under <em>Code 420-BPM, Section Bass:</em>
+      </p>
+
+      <div id="gov-checks">
+        <label class="check-item">
+          <input type="checkbox" id="chk1" />
+          <span class="check-label">
+            I confirm I am or will shortly be <span class="cyan">adequately hydrated</span>
+            or am actively seeking hydration.
+          </span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" id="chk2" />
+          <span class="check-label">
+            I hereby agree to dance <span class="pink">irresponsibly</span> at least
+            once during this festival. Mild chaos is encouraged.
+          </span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" id="chk3" />
+          <span class="check-label">
+            I solemnly swear I will <span class="green">not abandon my friends</span>
+            without arranging a meeting point. The big tree counts as a meeting point.
+          </span>
+        </label>
+        <label class="check-item">
+          <input type="checkbox" id="chk4" />
+          <span class="check-label">
+            I acknowledge that <span class="purple">pointing dramatically at the sky</span>
+            during a bass drop is a protected right.
+          </span>
+        </label>
+      </div>
+
+      <div id="gov-warning-msg" style="display:none;" class="danger small-label" style="margin-bottom:12px;">
+        ⚠ ALL OBLIGATIONS MUST BE ACKNOWLEDGED
+      </div>
+    </div>
+    </div><!-- /.terminal-box -->
+
+    <button class="btn btn-danger" id="btn-accept-bass" onclick="acceptBass()">
+      ⚡ I ACCEPT THE BASS ⚡
+    </button>
+
+    <div id="gov-accepted" style="display:none; width:100%;">
+      <div class="spacer-sm"></div>
+      <div class="card card-green" style="text-align:center;">
+        <p class="green" style="font-size:1.1rem; font-weight:700; margin-bottom:8px; text-shadow:var(--glow-green);">
+          ✓ COMPLIANCE CONFIRMED
+        </p>
+        <p class="body-text" style="margin-bottom:6px;">Welcome to the party, citizen.</p>
+        <p class="small-label" style="color:var(--neon-green);">
+          You are cleared for bass exposure. Go forth and vibe.
+        </p>
+      </div>
+      <button class="btn btn-cyan" onclick="showScreen('landing')" style="margin-top:8px;">
+        ← RETURN NEXUS
+      </button>
+    </div>
+  </section>
+
+  <!-- ================================================================
+       SCREEN 3: FESTIVAL ALIGNMENT TEST
+       ================================================================ -->
+  <section class="screen" id="screen-quiz" aria-label="Alignment Test">
+    <div class="spacer"></div>
+    <h1 class="title-lg purple glitch" data-text="ALIGNMENT TEST">ALIGNMENT TEST</h1>
+    <p class="subtitle">SYSTEM PROFILING YOUR FESTIVAL SOUL<span class="blink">_</span></p>
+
+    <!-- QUESTIONS (shown one at a time by JS) -->
+    <div id="quiz-questions" style="width:100%;">
+      <!-- Injected by JS -->
+    </div>
+
+    <!-- RESULT (hidden until done) -->
+    <div id="quiz-result" style="display:none; width:100%;">
+      <p class="small-label" style="text-align:center; margin-bottom:16px;">
+        ANALYSIS COMPLETE — YOUR FESTIVAL ARCHETYPE IS:
+      </p>
+      <div class="result-card">
+        <div id="quiz-result-icon" style="font-size:2.8rem; margin-bottom:10px;"></div>
+        <div class="result-type glitch" id="quiz-result-type" data-text=""></div>
+        <div class="divider"></div>
+        <p class="body-text center" id="quiz-result-desc" style="color:var(--text); font-size:0.88rem;"></p>
+      </div>
+      <button class="btn btn-purple" onclick="startQuiz()" style="margin-bottom:12px;">
+        ↺ RETAKE TEST
+      </button>
+      <button class="btn btn-pink" onclick="showScreen('landing')">
+        ← RETURN TO NEXUS
+      </button>
+    </div>
+  </section>
+
+  <!-- ================================================================
+       SCREEN 4: SIDE QUEST GENERATOR
+       ================================================================ -->
+  <section class="screen" id="screen-quest" aria-label="Side Quest Generator">
+    <div class="spacer"></div>
+    <h1 class="title-lg green glitch" data-text="SIDE QUEST">SIDE QUEST</h1>
+    <p class="subtitle">THE FESTIVAL HAS CHOSEN YOUR DESTINY</p>
+
+    <div id="quest-display" class="quest-box" style="display:none;">
+      <span id="quest-text"></span>
+    </div>
+
+    <div id="quest-empty" class="card card-green" style="text-align:center; display:flex; flex-direction:column; align-items:center;">
+      <p class="green" style="font-size:2rem; margin-bottom:8px;">⬡</p>
+      <p class="body-text center" style="color:var(--neon-green);">
+        The quest matrix is ready.<br />Await your instructions.
+      </p>
+    </div>
+
+    <button class="btn btn-green" id="quest-btn" onclick="generateQuest()" style="margin-bottom:14px;">
+      ⚡ GENERATE QUEST
+    </button>
+    <button class="btn btn-cyan" onclick="showScreen('landing')">
+      ← BACK TO NEXUS
+    </button>
+
+    <div class="spacer"></div>
+    <p class="small-label" style="text-align:center;" id="quest-counter">QUESTS COMPLETED: 0</p>
+  </section>
+
+  <!-- ================================================================
+       SCREEN 5: CHAOTIC RABBIT HOLE
+       This screen contains sub-screens shown in sequence.
+       ================================================================ -->
+  <section class="screen" id="screen-rabbit" aria-label="Rabbit Hole">
+
+    <!-- Sub-screen 1: Forbidden Level Warning -->
+    <div class="rh-screen rh-active" id="rh-1" style="padding-top:48px;">
+      <p class="small-label" style="color:var(--danger); text-align:center; margin-bottom:16px;">
+        ⚠ UNAUTHORIZED ACCESS DETECTED ⚠
+      </p>
+      <h1 class="title-xl glitch danger" data-text="LEVEL 99">LEVEL 99</h1>
+      <p class="subtitle danger">RESTRICTED CYBERSPACE NODE</p>
+      <div class="card card-pink" style="text-align:center; margin-top:8px;">
+        <p class="body-text flicker" style="margin-bottom:14px;">
+          You were <strong>not</strong> supposed to reach this level.
+        </p>
+        <p class="body-text" style="color:var(--text-dim);">
+          Most people turn back at the neon gate.<br />
+          You kept going.<br />
+          That means one of two things:
+        </p>
+        <div class="spacer-sm"></div>
+        <p class="cyan" style="font-size:0.88rem;">a) You are exactly who we've been waiting for.</p>
+        <p class="pink" style="font-size:0.88rem; margin-top:4px;">b) You need water immediately.</p>
+        <div class="divider"></div>
+        <p class="small-label" style="color:var(--neon-purple);">
+          The oracle will decide.<span class="blink">_</span>
+        </p>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-danger" onclick="rhNext(2)">
+        ▶ PROCEED INTO THE VOID
+      </button>
+    </div>
+
+    <!-- Sub-screen 2: Vibe Scan -->
+    <div class="rh-screen" id="rh-2" style="padding-top:40px;">
+      <p class="small-label" style="color:var(--neon-cyan); text-align:center; margin-bottom:16px;">
+        INITIALISING VIBE RESONANCE SCANNER...
+      </p>
+      <h1 class="title-lg cyan">SCANNING<br/>YOUR VIBE</h1>
+      <p class="subtitle">PLEASE REMAIN STILL (OR DON'T)</p>
+
+      <div class="vibe-meter-wrap">
+        <div class="vibe-meter-label">VIBE QUANTIFICATION IN PROGRESS</div>
+        <div class="vibe-track"><div class="vibe-fill" id="vibe-bar"></div></div>
+      </div>
+
+      <div id="vibe-log" class="card card-cyan" style="min-height:80px; font-size:0.76rem; color:var(--neon-cyan);">
+        <span class="terminal-prefix">&gt;</span> Initialising quantum vibe sensors...<br/>
+      </div>
+      <div id="rh2-btn" style="display:none; width:100%;">
+        <div class="spacer-sm"></div>
+        <button class="btn btn-cyan" onclick="rhNext(3)">▶ CONTINUE</button>
+      </div>
+    </div>
+
+    <!-- Sub-screen 3: Festival Pyramid of Needs -->
+    <div class="rh-screen" id="rh-3" style="padding-top:40px;">
+      <h1 class="title-lg orange glitch" data-text="PYRAMID OF NEEDS">PYRAMID OF NEEDS</h1>
+      <p class="subtitle">FESTIVAL EDITION — CLASSIFIED DOCUMENT</p>
+
+      <div class="pyramid">
+        <div class="pyramid-tier green" style="width:90%; box-shadow:var(--glow-green);">
+          LEVEL 5 — BASS TRANSCENDENCE
+        </div>
+        <div class="pyramid-tier cyan" style="width:74%; box-shadow:var(--glow-cyan);">
+          LEVEL 4 — PERFECT KANDI TRADE
+        </div>
+        <div class="pyramid-tier purple" style="width:60%; box-shadow:var(--glow-purple);">
+          LEVEL 3 — FINDING YOUR PEOPLE
+        </div>
+        <div class="pyramid-tier pink" style="width:46%; box-shadow:var(--glow-pink);">
+          LEVEL 2 — SNACKS
+        </div>
+        <div class="pyramid-tier orange" style="width:30%; box-shadow:0 0 12px var(--neon-orange);">
+          LEVEL 1 — WATER
+        </div>
+      </div>
+
+      <div class="spacer-sm"></div>
+      <p class="body-text center" style="color:var(--text-dim); font-size:0.82rem;">
+        Source: Festival Neuroscience Dept. — Document #VIBE-2025
+      </p>
+      <div class="spacer"></div>
+      <button class="btn btn-orange" onclick="rhNext(4)">▶ DEEPER</button>
+    </div>
+
+    <!-- Sub-screen 4: Philosophical Message (randomised) -->
+    <div class="rh-screen" id="rh-4" style="padding-top:40px;">
+      <p class="small-label" style="color:var(--neon-purple); text-align:center; margin-bottom:16px;">
+        ∞ ORACLE TRANSMISSION INCOMING ∞
+      </p>
+      <h1 class="title-lg purple">FESTIVAL<br/>WISDOM</h1>
+      <div class="spacer-sm"></div>
+      <div class="card card-purple" id="rh-wisdom-card" style="text-align:center; font-size:0.96rem; line-height:1.7;">
+        <!-- Injected by JS -->
+      </div>
+      <div id="rh4-attribution" class="small-label" style="text-align:center; color:var(--text-dim); margin-bottom:20px;">
+        <!-- Injected by JS -->
+      </div>
+      <button class="btn btn-purple" onclick="rhNext(5)">▶ ACCEPT WISDOM</button>
+    </div>
+
+    <!-- Sub-screen 5: Oracle Reading -->
+    <div class="rh-screen" id="rh-5" style="padding-top:40px;">
+      <p class="small-label" style="color:var(--neon-yellow); text-align:center; margin-bottom:16px; animation:blink 1s step-end infinite;">
+        ∞ ORACLE CHANNEL OPEN ∞
+      </p>
+      <h1 class="title-xl" style="color:var(--neon-yellow); text-shadow:0 0 14px var(--neon-yellow), 0 0 40px var(--neon-yellow); text-align:center; margin-bottom:6px;">
+        YOUR<br/>READING
+      </h1>
+      <p class="subtitle" style="color:var(--neon-yellow); margin-bottom:24px;">
+        THE ORACLE HAS COMPUTED YOUR ESSENCE
+      </p>
+      <div class="card rainbow-border" style="background:var(--surface); text-align:center; padding:26px 20px; margin-bottom:16px;">
+        <p style="font-size:2rem; margin-bottom:14px;">🔮</p>
+
+        <div class="divider"></div>
+        <p class="small-label" style="color:var(--neon-yellow); margin-bottom:14px;">YOUR ORACLE TRANSMISSION:</p>
+        <p id="rh5-reading" class="body-text" style="font-size:0.98rem; line-height:1.8; color:var(--neon-cyan); text-shadow:var(--glow-cyan);"></p>
+      </div>
+      <p id="rh5-attribution" class="small-label" style="text-align:center; color:var(--text-dim); margin-bottom:24px;"></p>
+      <button class="btn btn-pink" onclick="showScreen('landing')" style="margin-bottom:12px;">
+        ← RETURN TO SURFACE
+      </button>
+      <button class="btn btn-orange" onclick="startRabbitHole()">
+        ↺ DESCEND AGAIN
+      </button>
+    </div>
+
+  </section>
+
+  <!-- ================================================================
+       RARE SCREEN (1% chance — accessed via landing page load)
+       ================================================================ -->
+  <section class="screen" id="screen-rare" aria-label="Rare Secret">
+    <div class="spacer"></div>
+    <p class="small-label" style="text-align:center; color:var(--neon-yellow); margin-bottom:12px; animation:blink 0.8s step-end infinite;">
+      ★ YOU FOUND THE RARE PAGE ★
+    </p>
+    <h1 class="title-xl" style="color:var(--neon-yellow); text-shadow:0 0 16px var(--neon-yellow); text-align:center;">
+      1 IN 100
+    </h1>
+    <p class="subtitle" style="color:var(--neon-yellow);">ULTRA RARE — PROBABILITY: 0.01</p>
+
+    <div class="card rainbow-border" style="background:var(--surface); text-align:center; margin-bottom:24px;">
+      <p style="font-size:3rem; margin-bottom:12px;">🌟</p>
+      <p class="body-text" style="margin-bottom:16px; line-height:1.8;">
+        Against all odds, across thousands of scans,<br/>
+        the festival's RNG smiled upon you.
+      </p>
+      <div class="divider"></div>
+      <p style="color:var(--neon-yellow); font-weight:700; font-size:1.05rem; margin-bottom:10px;">
+        YOUR REWARD:
+      </p>
+      <p id="rare-reward" class="body-text center" style="font-size:0.95rem; color:var(--neon-green); text-shadow:var(--glow-green); line-height:1.7;"></p>
+    </div>
+
+    <button class="btn btn-danger" onclick="showScreen('landing')">
+      I WILL TREASURE THIS MOMENT
+    </button>
+  </section>
+
+  <!-- ================================================================
+       JAVASCRIPT
+       ================================================================ -->
+  <script>
+  /* ================================================================
+     DIGITAL RAIN (Canvas Background)
+     ================================================================ */
+  (function initMatrixRain() {
+    const canvas = document.getElementById('matrix-canvas');
+    const ctx    = canvas.getContext('2d');
+    const CHARS  = 'アイウエオカキクケコサシスセソタチツテトナニヌネノ01010110RAVE BASS VIBE LOVE 420 BPM';
+    let W, H, cols, drops;
+
+    function resize() {
+      W = canvas.width  = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+      cols  = Math.floor(W / 18);
+      drops = Array.from({ length: cols }, () => Math.random() * -50);
+    }
+
+    function draw() {
+      ctx.fillStyle = 'rgba(8, 0, 16, 0.18)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#39ff14';
+      ctx.font = '13px monospace';
+      drops.forEach((y, i) => {
+        const char = CHARS[Math.floor(Math.random() * CHARS.length)];
+        ctx.fillText(char, i * 18, y * 18);
+        drops[i] = y > H / 18 && Math.random() > 0.975 ? 0 : y + 1;
+      });
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+    setInterval(draw, 60);
+  })();
+
+  /* ================================================================
+     SCREEN ROUTER
+     ================================================================ */
+  let currentScreen = 'landing';
+
+  function showScreen(id) {
+    // Hide all
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    // Show target
+    const el = document.getElementById('screen-' + id);
+    if (el) el.classList.add('active');
+    currentScreen = id;
+
+    // Show/hide back button
+    const backBtn = document.getElementById('back-btn');
+    backBtn.classList.toggle('visible', id !== 'landing');
+
+    // Scroll to top
+    window.scrollTo(0, 0);
+  }
+
+  /* ================================================================
+     CHECK FOR RARE PAGE (1% chance on load)
+     ================================================================ */
+  const RARE_REWARDS = [
+    "You are entitled to one (1) satisfied nod from a stranger.\nPresent this screen as proof.\nOffer expires at sunrise.",
+    "A secret vibe upgrade has been applied to your aura.\nEffects may include: improved dancing,\nheightened bass sensitivity, and one free compliment.",
+    "You have been designated: FESTIVAL LEGEND.\nThe bass remembers your name.\nGo forth with reckless joy.",
+    "Your chakras have been tuned to exactly 140 BPM.\nThis is not a drill.\nYou may now legally describe yourself as 'in sync with the universe.'",
+    "Somewhere out there, a stranger is also holding this screen.\nYou are connected across the crowd.\nThe vibes are mutual.",
+  ];
+
+  window.addEventListener('load', function() {
+    if (Math.random() < 0.01) {
+      document.getElementById('rare-reward').textContent =
+        RARE_REWARDS[Math.floor(Math.random() * RARE_REWARDS.length)];
+      showScreen('rare');
+    }
+  });
+
+  /* ================================================================
+     EXPERIENCE 1 — SUSPICIOUS QR SCANNER
+     ================================================================ */
+  const SCAN_METRICS = [
+    { label: 'Malware',      colorClass: 'bar-pink',   value: () => rnd(2, 18) },
+    { label: 'Meme Content', colorClass: 'bar-cyan',   value: () => rnd(60, 99) },
+    { label: 'Bass Levels',  colorClass: 'bar-purple', value: () => rnd(80, 100) },
+    { label: 'Good Vibes',   colorClass: 'bar-green',  value: () => rnd(85, 100) },
+  ];
+
+  const SCAN_VERDICTS = [
+    { text: 'SUSPICIOUSLY FUN',   sub: 'High meme-to-bass ratio detected. Proceed with joy.' },
+    { text: 'DANGEROUSLY GROOVY', sub: 'Vibe signature exceeds safe parameters. Dance responsibly.' },
+    { text: 'CERTIFIED LEGEND',   sub: 'Good times authority has flagged you as a good time.' },
+    { text: 'CHAOTICALLY BLESSED', sub: 'Chaos index nominal. Neon soul confirmed.' },
+  ];
+
+  const SCAN_LOG_LINES = [
+    'Initialising quantum vibe decoder...',
+    'Checking for known malware signatures...',
+    'Cross-referencing with party threat database...',
+    'Analysing meme density...',
+    'Calibrating bass resonance sensor...',
+    'Verifying good-vibe cryptographic hash...',
+    'Scanning for rogue kandi activity...',
+    'Detecting presence of suspicious fun particles...',
+    'Compiling biometric festival profile...',
+    'Running final verdict algorithm...',
+  ];
+
+  const SCAN_UNITS = [
+    'FESTIVAL-GOER-7734', 'UNIT-ALPHA-4200', 'SUBJECT-BPM-420',
+    'NODE-BASS-9001', 'RAVER-CLASS-UNKOWN', 'VIBE-ENTITY-∞',
+  ];
+
+  function startScanner() {
+    showScreen('scanner');
+
+    // Randomise unit ID
+    const unit = SCAN_UNITS[Math.floor(Math.random() * SCAN_UNITS.length)];
+    document.getElementById('scan-unit').textContent = unit;
+
+    // Build progress bars
+    const area = document.getElementById('scan-progress-area');
+    area.innerHTML = '';
+    const targets = SCAN_METRICS.map(m => ({ ...m, target: m.value(), current: 0 }));
+    targets.forEach((m, i) => {
+      area.innerHTML += `
+        <div class="progress-row">
+          <div class="progress-label">
+            <span class="small-label">${m.label}</span>
+            <span class="small-label" id="pval-${i}">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill ${m.colorClass}" id="pbar-${i}"></div>
+          </div>
+        </div>`;
+    });
+
+    // Build terminal log
+    const log = document.getElementById('scan-terminal');
+    log.innerHTML = '';
+    document.getElementById('scan-result').style.display = 'none';
+
+    // Animate bars sequentially
+    let logIdx = 0;
+    function addLog(line) {
+      log.innerHTML += `<div><span class="terminal-prefix">&gt;</span> ${line}</div>`;
+      log.scrollTop = log.scrollHeight;
+    }
+    addLog(SCAN_LOG_LINES[logIdx++]);
+
+    function tickBars() {
+      let allDone = true;
+      targets.forEach((m, i) => {
+        if (m.current < m.target) {
+          allDone = false;
+          m.current = Math.min(m.current + rnd(1, 4), m.target);
+          document.getElementById(`pbar-${i}`).style.width = m.current + '%';
+          document.getElementById(`pval-${i}`).textContent = m.current + '%';
+        }
+      });
+      if (!allDone) {
+        if (logIdx < SCAN_LOG_LINES.length && Math.random() < 0.08) {
+          addLog(SCAN_LOG_LINES[logIdx++]);
+        }
+        setTimeout(tickBars, 55);
+      } else {
+        // Flush remaining log lines with a small delay
+        function flushLog() {
+          if (logIdx < SCAN_LOG_LINES.length) {
+            addLog(SCAN_LOG_LINES[logIdx++]);
+            setTimeout(flushLog, 180);
+          } else {
+            showScanResult();
+          }
+        }
+        flushLog();
+      }
+    }
+    setTimeout(tickBars, 300);
+  }
+
+  function showScanResult() {
+    const v = SCAN_VERDICTS[Math.floor(Math.random() * SCAN_VERDICTS.length)];
+    document.getElementById('scan-verdict').textContent = v.text;
+    document.getElementById('scan-verdict-sub').textContent = v.sub;
+    document.getElementById('scan-result').style.display = 'block';
+    document.getElementById('scan-result').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /* ================================================================
+     EXPERIENCE 2 — GOVERNMENT WARNING
+     ================================================================ */
+  function acceptBass() {
+    const checks = ['chk1', 'chk2', 'chk3', 'chk4'].map(id => document.getElementById(id).checked);
+    const warn = document.getElementById('gov-warning-msg');
+
+    if (!checks.every(Boolean)) {
+      warn.style.display = 'block';
+      warn.textContent = '⚠ ALL OBLIGATIONS MUST BE ACKNOWLEDGED, CITIZEN';
+      return;
+    }
+    warn.style.display = 'none';
+    document.getElementById('btn-accept-bass').style.display = 'none';
+    document.getElementById('gov-accepted').style.display = 'block';
+    document.getElementById('gov-accepted').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /* ================================================================
+     EXPERIENCE 3 — FESTIVAL ALIGNMENT TEST
+     ================================================================ */
+  const QUIZ_DATA = [
+    {
+      q: 'The bass drops. What do you do?',
+      opts: [
+        { key: 'A', text: 'Duck and cover. My ancestors did not survive for this.', type: 'H' },
+        { key: 'B', text: 'Go completely feral. No thoughts. Only bass.', type: 'C' },
+        { key: 'C', text: 'Conduct the bass with both hands like an unhinged maestro.', type: 'B' },
+        { key: 'D', text: 'Look around to see what everyone else is doing, then slightly delay.', type: 'N' },
+      ]
+    },
+    {
+      q: 'Your ideal festival sustenance is:',
+      opts: [
+        { key: 'A', text: 'Water. Just water. I brought a filtered 2L bottle and I am not ashamed.', type: 'H' },
+        { key: 'B', text: 'Whatever glows under UV light. Nutritional value is secondary.', type: 'C' },
+        { key: 'C', text: 'Sound waves. I feed on frequencies. Also chips.', type: 'B' },
+        { key: 'D', text: 'Whatever is free. The festival provides. Or it doesn\'t. Either way.', type: 'N' },
+      ]
+    },
+    {
+      q: 'You find a stranger who looks completely lost. You:',
+      opts: [
+        { key: 'A', text: 'Produce a laminated schedule and a spare water bottle you have been carrying for exactly this situation.', type: 'H' },
+        { key: 'B', text: 'Grab them by the wrist and drag them to the loudest stage immediately.', type: 'C' },
+        { key: 'C', text: 'Point dramatically toward the deepest, most ominous bass you can hear.', type: 'B' },
+        { key: 'D', text: 'Make tremendous eye contact, nod wisely, and continue walking.', type: 'N' },
+      ]
+    }
+  ];
+
+  const QUIZ_ARCHETYPES = {
+    H: {
+      icon: '💧',
+      type: 'Lawful Good Hydrator',
+      desc: 'You are a beacon of responsible festival citizenship. Your bag weighs 4kg and 3.8kg of that is water, snacks, and a fully charged portable charger. Everyone is grateful for you even when they won\'t admit it. Especially at 3am.',
+    },
+    C: {
+      icon: '🌀',
+      type: 'Chaotic Rave Goblin',
+      desc: 'You arrived with no plan and no regrets. By midnight you will have started three separate dance battles, adopted a stranger as your best friend, and completely lost track of your original group. The bass feeds you. You are thriving.',
+    },
+    B: {
+      icon: '🔊',
+      type: 'Bassline Sorcerer',
+      desc: 'You have a deep, spiritual relationship with low frequencies. You feel sub-bass in your vertebrae. You close your eyes and see sound. Others watch you and feel slightly unnerved but also inspired. You are ancient. You are vibing.',
+    },
+    N: {
+      icon: '🤖',
+      type: 'Festival NPC',
+      desc: 'You appear human. You may well be human. Hard to say definitively. You exist in the festival the way a background character exists in a film: present, vaguely purposeful, occasionally pivotal. Somewhere in the crowd, you are peak ambient content.',
+    },
+  };
+
+  let quizAnswers = [];
+  let quizCurrentQ = 0;
+
+  function startQuiz() {
+    quizAnswers = [];
+    quizCurrentQ = 0;
+    document.getElementById('quiz-result').style.display = 'none';
+    document.getElementById('quiz-questions').style.display = 'block';
+    renderQuizQuestion();
+    showScreen('quiz');
+  }
+
+  function renderQuizQuestion() {
+    const container = document.getElementById('quiz-questions');
+    if (quizCurrentQ >= QUIZ_DATA.length) {
+      showQuizResult();
+      return;
+    }
+    const q = QUIZ_DATA[quizCurrentQ];
+    let html = `<p class="q-counter">QUESTION ${quizCurrentQ + 1} OF ${QUIZ_DATA.length}</p>`;
+    html += `<div class="card card-purple" style="margin-bottom:16px;">
+      <p class="body-text" style="font-size:0.96rem; font-weight:700;">${q.q}</p>
+    </div>`;
+    q.opts.forEach(o => {
+      html += `<button class="quiz-option" onclick="quizAnswer('${o.type}')">
+        <span class="key">${o.key}.</span>${o.text}
+      </button>`;
+    });
+    container.innerHTML = html;
+  }
+
+  function quizAnswer(type) {
+    quizAnswers.push(type);
+    quizCurrentQ++;
+    if (quizCurrentQ < QUIZ_DATA.length) {
+      // Animate out, then render next
+      const container = document.getElementById('quiz-questions');
+      container.style.opacity = '0';
+      container.style.transition = 'opacity 0.2s';
+      setTimeout(() => {
+        renderQuizQuestion();
+        container.style.opacity = '1';
+      }, 220);
+    } else {
+      showQuizResult();
+    }
+  }
+
+  function showQuizResult() {
+    // Tally votes
+    const tally = { H:0, C:0, B:0, N:0 };
+    quizAnswers.forEach(a => tally[a]++);
+    const winner = Object.keys(tally).reduce((a, b) => tally[a] >= tally[b] ? a : b);
+    const arch = QUIZ_ARCHETYPES[winner];
+
+    document.getElementById('quiz-questions').style.display = 'none';
+    document.getElementById('quiz-result-icon').textContent = arch.icon;
+    const typeEl = document.getElementById('quiz-result-type');
+    typeEl.textContent = arch.type;
+    typeEl.setAttribute('data-text', arch.type);
+    document.getElementById('quiz-result-desc').textContent = arch.desc;
+    document.getElementById('quiz-result').style.display = 'block';
+    document.getElementById('quiz-result').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /* ================================================================
+     EXPERIENCE 4 — SIDE QUEST GENERATOR
+     ================================================================ */
+  const QUESTS = [
+    'Compliment a complete stranger on their outfit. Be specific. "I like your shoes" is the MINIMUM.',
+    'You are legally required to hydrate within the next 5 minutes. This is non-negotiable. The Oracle is watching.',
+    'Challenge the nearest human to a dance battle. Do not explain yourself. Do not apologise.',
+    'Trade kandi with the next person you make eye contact with. If they don\'t have kandi, make some.',
+    'During the next bass drop, point dramatically at the sky. Hold it for the entire drop. Do not break eye contact with the stage.',
+    'Find someone who looks like they\'re having a medium time. Upgrade them to a good time.',
+    'Say "nice" to exactly three different people in the next three minutes. Context optional.',
+    'Strike a heroic pose facing the main stage. Hold for 10 seconds. You have earned this.',
+    'Tell the next person you speak to that "the prophecy mentioned you." Walk away calmly.',
+    'Do a spin. Just one. Right now. Own it completely.',
+    'High-five someone. If they look confused, high-five them again more confidently.',
+    'Walk in the wrong direction on purpose for 30 seconds and see who you discover.',
+    'Declare your location to be "the vibe epicentre." Defend this claim to anyone who challenges it.',
+    'Make up a band name. Tell the next person you meet that you\'re going to see that band. Describe them enthusiastically.',
+    'Locate the tallest person near you and ask if they can see the stage okay. Solidarity.',
+    'Identify the person with the most impressive hat in your immediate vicinity. Acknowledge them.',
+  ];
+
+  let questsCompleted = 0;
+
+  function generateQuest() {
+    const q = QUESTS[Math.floor(Math.random() * QUESTS.length)];
+    const display = document.getElementById('quest-display');
+    const empty   = document.getElementById('quest-empty');
+    const text    = document.getElementById('quest-text');
+    const btn     = document.getElementById('quest-btn');
+
+    empty.style.display = 'none';
+    display.style.display = 'flex';
+    text.textContent = q;
+
+    // Change button text after first quest
+    btn.textContent = '↺ NEW QUEST';
+    questsCompleted++;
+    document.getElementById('quest-counter').textContent = `QUESTS GENERATED: ${questsCompleted}`;
+  }
+
+  /* ================================================================
+     EXPERIENCE 5 — CHAOTIC RABBIT HOLE
+     ================================================================ */
+  const WISDOMS = [
+    { text: '"The festival does not end. You merely leave it. The bass continues without you, indifferent and eternal."', by: '— Festival Philosopher, Tent 7, 2019' },
+    { text: '"Every dance is a conversation with gravity. Gravity usually wins. But you looked incredible doing it."', by: '— Ancient Rave Proverb' },
+    { text: '"You did not lose your friends. You found a new group. You have two groups now. This is called growth."', by: '— Festival Therapist (Unlicensed)' },
+    { text: '"The person who brings the most water is the most powerful person at the festival. Treat them accordingly."', by: '— Sun Tzu (Paraphrased)' },
+    { text: '"At some point, you will hear a song and not know what it is but feel that it was written specifically for this exact moment of your life."', by: '— The Oracle of Bass, 3am' },
+    { text: '"If you are reading this and unsure whether you need water, the answer is yes. The answer is always yes."', by: '— Festival Authority Bulletin 001' },
+    { text: '"The queue is an illusion. The vibe is real. The porta-loos, unfortunately, are very real."', by: '— Stoic Festival Handbook, Vol. III' },
+  ];
+
+  function startRabbitHole() {
+    showScreen('rabbit');
+    // Reset all sub-screens
+    document.querySelectorAll('.rh-screen').forEach(s => s.classList.remove('rh-active'));
+    document.getElementById('rh-1').classList.add('rh-active');
+  }
+
+  function rhNext(screenNum) {
+    document.querySelectorAll('.rh-screen').forEach(s => s.classList.remove('rh-active'));
+    const next = document.getElementById('rh-' + screenNum);
+    if (!next) return showScreen('landing');
+    next.classList.add('rh-active');
+    next.scrollIntoView({ behavior: 'smooth' });
+    window.scrollTo(0, 0);
+
+    if (screenNum === 2) startVibeScan();
+    if (screenNum === 4) loadWisdom();
+    if (screenNum === 5) loadOracleReading();
+  }
+
+  function startVibeScan() {
+    const bar     = document.getElementById('vibe-bar');
+    const log     = document.getElementById('vibe-log');
+    const btnWrap = document.getElementById('rh2-btn');
+    bar.style.width = '0%';
+    btnWrap.style.display = 'none';
+    log.innerHTML = '<span class="terminal-prefix">&gt;</span> Initialising quantum vibe sensors...<br/>';
+
+    const VIBE_LOGS = [
+      'Detecting baseline energy signature...',
+      'Comparing against festival vibe atlas...',
+      'Calibrating for current BPM...',
+      'Isolating good-vibe particles from ambient chaos...',
+      'Cross-referencing with historical rave data...',
+      'Accounting for hydration bias...',
+      'Finalising vibe coefficient...',
+      '<span style="color:var(--neon-green)">SCAN COMPLETE — RESULT: GOOD VIBES DETECTED ✓</span>',
+    ];
+
+    let pct = 0, li = 0;
+    const interval = setInterval(() => {
+      pct = Math.min(pct + rnd(2, 7), 100);
+      bar.style.width = pct + '%';
+      if (li < VIBE_LOGS.length && pct > (li + 1) * 12) {
+        log.innerHTML += `<span class="terminal-prefix">&gt;</span> ${VIBE_LOGS[li]}<br/>`;
+        log.scrollTop = log.scrollHeight;
+        li++;
+      }
+      if (pct >= 100) {
+        clearInterval(interval);
+        btnWrap.style.display = 'block';
+        btnWrap.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 120);
+  }
+
+  function loadWisdom() {
+    const w = WISDOMS[Math.floor(Math.random() * WISDOMS.length)];
+    document.getElementById('rh-wisdom-card').textContent = w.text;
+    document.getElementById('rh4-attribution').textContent = w.by;
+  }
+
+  /* ================================================================
+     ORACLE READINGS — rh-5
+     ================================================================ */
+  const ORACLE_READINGS = [
+    {
+      text: 'The frequencies you have absorbed tonight are permanent.\nThey have been written into your cellular memory.\nYou will hear this bass again in a dream, years from now,\nand you will know exactly what it meant.',
+      by: '— Transmission Source: Deep Frequency Archive, Sector 7'
+    },
+    {
+      text: 'You arrived here carrying something you no longer need.\nThe scanlines have already dissolved it.\nYou are operating at reduced weight.\nProceed accordingly.',
+      by: '— Oracle Core v9.1 — Diagnostic: CLEAN'
+    },
+    {
+      text: 'The oracle has cross-referenced your vibe signature\nagainst 40,000 known festival entities.\nYou are a rare configuration.\nThere is no prior record of you.\nThis is considered extremely auspicious.',
+      by: '— Festival Probability Engine — Match Confidence: 0%'
+    },
+    {
+      text: 'The crowd around you is not random.\nThe algorithm placed you here exactly.\nEvery person within 12 metres is part of the pattern.\nYou will not remember all of them.\nYou will remember one.',
+      by: '— Nexus Mapping Division — Grid Reference: EXACT'
+    },
+    {
+      text: 'Your energy peaked at 02:17.\nBut peaks are not the point.\nThe valley between drops is where listening happens.\nYou have been listening.\nThe oracle has noticed.',
+      by: '— Temporal Vibe Bureau — Timestamp: NOW'
+    },
+    {
+      text: 'The bass you are about to hear has not happened yet.\nIt is already the best one.\nPrepare your vertebrae.\nThe oracle recommends closing your eyes for exactly four seconds when it arrives.',
+      by: '— Predictive Frequency Institute — Certainty: HIGH'
+    },
+    {
+      text: 'You have been observed.\nNot in a surveillance sense.\nIn the other sense.\nThe one where the night itself\nbecomes aware of a particular person\nand decides to get interesting.',
+      by: '— Night Sentience Report — Subject: YOU'
+    },
+    {
+      text: 'The oracle attempted to assign you an archetype.\nThe system returned an error.\nThis is not a malfunction.\nIt means you contain contradictions the database cannot classify.\nIn festival terms: this is the highest possible score.',
+      by: '— Archetype Engine — Status: OVERFLOW'
+    },
+  ];
+
+  function loadOracleReading() {
+    const r = ORACLE_READINGS[Math.floor(Math.random() * ORACLE_READINGS.length)];
+    document.getElementById('rh5-reading').textContent = r.text;
+    document.getElementById('rh5-attribution').textContent = r.by;
+  }
+
+  /* ================================================================
+     UTILITY
+     ================================================================ */
+  function rnd(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+  </script>
+</body>
+</html>
